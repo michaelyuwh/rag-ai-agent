@@ -1,0 +1,19 @@
+# Environment files (contains local config)
+.env
+docker-compose.override.yml
+
+# Backups
+backups/
+*.tar.gz
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,122 @@
+# =============================================================================
+# Offline Multimodal RAG Agent - Base Docker Compose
+# =============================================================================
+# Zero-config: Start -> Open Browser -> RAG Ready. No manual admin setup needed.
+#
+# Usage:
+#   docker compose up -d          # Start
+#   docker compose down            # Stop
+#   docker compose logs -f         # Follow logs
+#   docker compose ps              # Check health status
+# =============================================================================
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - rag-net
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/11434' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      - OLLAMA_NUM_PARALLEL=${OLLAMA_NUM_PARALLEL:-1}
+      - OLLAMA_MAX_LOADED_MODELS=${OLLAMA_MAX_LOADED_MODELS:-2}
+      - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-5m}
+    deploy:
+      resources:
+        limits:
+          memory: ${OLLAMA_MEM_LIMIT:-24g}
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - open_webui_data:/app/backend/data
+    ports:
+      - "${WEBUI_PORT:-8080}:8080"
+    networks:
+      - rag-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    environment:
+      # --- Ollama Connection ---
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - ENABLE_OLLAMA_API=True
+      # --- Admin Auto-Creation (no manual signup needed) ---
+      - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL:-admin@localhost}
+      - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD:-admin}
+      - WEBUI_ADMIN_NAME=${WEBUI_ADMIN_NAME:-Admin}
+      - ENABLE_SIGNUP=${ENABLE_SIGNUP:-False}
+      # --- Default Model (ready to chat immediately) ---
+      - DEFAULT_MODELS=${OLLAMA_MODEL:-llama3.2-vision:11b}
+      - DEFAULT_PINNED_MODELS=${OLLAMA_MODEL:-llama3.2-vision:11b}
+      - TASK_MODEL=${OLLAMA_MODEL:-llama3.2-vision:11b}
+      - BYPASS_MODEL_ACCESS_CONTROL=True
+      # --- Vision + System Prompt (pre-configured) ---
+      - 'DEFAULT_MODEL_METADATA={"capabilities": {"vision": true}, "system": "You are an expert offline RAG assistant. Use retrieved context and any uploaded images to answer questions. Always cite your sources. If the answer is not in the knowledge base, say you do not have enough information."}'
+      # --- RAG (fully pre-configured) ---
+      - RAG_EMBEDDING_ENGINE=${RAG_EMBEDDING_ENGINE:-ollama}
+      - RAG_EMBEDDING_MODEL=${RAG_EMBEDDING_MODEL:-nomic-embed-text}
+      - RAG_OLLAMA_BASE_URL=http://ollama:11434
+      - RAG_TOP_K=${RAG_TOP_K:-5}
+      - ENABLE_RAG_HYBRID_SEARCH=${ENABLE_RAG_HYBRID_SEARCH:-True}
+      - RAG_SYSTEM_CONTEXT=True
+      - CHUNK_SIZE=${CHUNK_SIZE:-1000}
+      - CHUNK_OVERLAP=${CHUNK_OVERLAP:-100}
+      - RAG_FILE_MAX_SIZE=${RAG_FILE_MAX_SIZE:-500}
+      - PDF_EXTRACT_IMAGES=${PDF_EXTRACT_IMAGES:-True}
+      - ENABLE_RETRIEVAL_QUERY_GENERATION=True
+      # --- Offline & Security ---
+      - OFFLINE_MODE=True
+      - HF_HUB_OFFLINE=1
+      - ENABLE_COMMUNITY_SHARING=False
+      # --- Branding ---
+      - WEBUI_NAME=${WEBUI_NAME:-RAG Agent}
+    deploy:
+      resources:
+        limits:
+          memory: ${WEBUI_MEM_LIMIT:-4g}
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: ${LOG_MAX_FILE:-3}
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  rag-net:
+    driver: bridge
+    internal: false
+
+volumes:
+  ollama_data:
+    labels:
+      project: "offline-rag-agent"
+      component: "ollama-models"
+  open_webui_data:
+    labels:
+      project: "offline-rag-agent"
+      component: "webui-data"

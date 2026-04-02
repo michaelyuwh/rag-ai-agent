@@ -1,0 +1,23 @@
+# =============================================================================
+# Offline Multimodal RAG Agent — NVIDIA GPU Override
+# =============================================================================
+# Use this with: docker compose -f docker-compose.yml -f docker-compose.gpu-nvidia.yml up -d
+# Or let setup.py generate docker-compose.override.yml with GPU config automatically.
+#
+# Prerequisites:
+#   - NVIDIA GPU with compatible drivers
+#   - NVIDIA Container Toolkit installed
+#     https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
+# =============================================================================
+
+services:
+  ollama:
+    deploy:
+      resources:
+        limits:
+          memory: ${OLLAMA_MEM_LIMIT:-32g}
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
